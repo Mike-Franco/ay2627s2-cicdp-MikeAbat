@@ -1,3 +1,4 @@
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.conf import settings
@@ -18,7 +19,13 @@ class EmergencyOperatorTests(TestCase):
     replacement = "different-local-recovery-passphrase"
 
     def run_command(self, action, password, *, email=None):
-        with patch("accounts.management.commands.emergency_operator.getpass.getpass", side_effect=[password] * 2):
+        # Model a local invocation for the command guard only. ORM queries still
+        # use the real test database, including Compose's db service.
+        local_settings = SimpleNamespace(DJANGO_ENV="test", DATABASES={"default": {"HOST": "127.0.0.1"}})
+        with (
+            patch("accounts.management.commands.emergency_operator.settings", local_settings),
+            patch("accounts.management.commands.emergency_operator.getpass.getpass", side_effect=[password] * 2),
+        ):
             call_command("emergency_operator", action, email=email or self.email)
 
     def test_provisions_standalone_operator_with_ops_login_and_no_inventory(self):
