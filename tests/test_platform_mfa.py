@@ -85,7 +85,7 @@ class PlatformMFATests(TestCase):
         self.assertIn("no-store", response.headers["Cache-Control"])
         self.assertEqual(self.verify().status_code, 400)
 
-        from accounts.platform_mfa import VERIFIED, VERIFIED_SECONDS
+        from accounts.platform_authorization import VERIFIED, VERIFIED_SECONDS
 
         session = self.client.session
         valid_proof = session[VERIFIED].copy()
