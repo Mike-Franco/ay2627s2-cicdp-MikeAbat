@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Platform Admin · Tory{% endblock %}
+{% block content %}
+<div class="auth-wrap">
+  {% if view_name == "verified" %}
+    <section class="auth-card">
+      <h1>Platform Admin access verified</h1>
+      <p>Your security key verification lasts five minutes.</p>
+      <form method="post" action="{% url 'platform-admin-logout' %}">
+        {% csrf_token %}
+        <button class="btn btn-primary" type="submit">Sign out</button>
+      </form>
+    </section>
+  {% elif view_name == "challenge" %}
+    <form class="auth-card" method="post" action="{% url 'platform-admin-verify' %}" data-platform-mfa="{{ mode }}">
+      {% csrf_token %}
+      <h1>{% if mode == "enroll" %}Register your security key{% else %}Verify your security key{% endif %}</h1>
+      <input type="hidden" name="credential">
+      <p role="alert" data-platform-error hidden></p>
+      <button class="btn btn-primary" type="button" data-platform-confirm>Continue with security key</button>
+      <noscript>JavaScript is required to use your WebAuthn security key.</noscript>
+    </form>
+    {{ options|json_script:"platform-webauthn-options" }}
+    <script src="{% static 'mfa/js/webauthn-json.js' %}" defer></script>
+    <script src="{% static 'tory/platform-mfa.js' %}" defer></script>
+  {% else %}
+    <form class="auth-card" method="post">
+      {% csrf_token %}
+      <h1>{% if view_name == "enroll" %}Enroll a Platform Admin{% else %}Platform Admin sign-in{% endif %}</h1>
+      {% if error %}<p class="auth-error" role="alert">{{ error }}</p>{% endif %}
+      <div class="auth-field">
+        <label for="id_platform_email">Operator email</label>
+        <input class="form-control" id="id_platform_email" name="email" type="email" autocomplete="username" required>
+      </div>
+      {% if view_name == "enroll" %}
+        <div class="auth-field">
+          <label for="id_platform_code">Enrollment code</label>
+          <input class="form-control" id="id_platform_code" name="code" type="password" autocomplete="one-time-code" required>
+        </div>
+      {% else %}
+        <div class="auth-field">
+          <label for="id_platform_password">Password</label>
+          <input class="form-control" id="id_platform_password" name="password" type="password" autocomplete="current-password" required>
+        </div>
+      {% endif %}
+      <button class="btn btn-primary" type="submit">Continue</button>
+    </form>
+  {% endif %}
+</div>
+{% endblock %}

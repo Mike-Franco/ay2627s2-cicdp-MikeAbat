@@ -14,7 +14,7 @@ from inventory_access.tenant_access import lock_user_business_version
 
 from .password_feedback import PasswordFeedbackError, UNSET, validate_new_password
 
-from .models import PasswordResetAttempt, PasswordResetLink
+from .models import PasswordResetAttempt, PasswordResetLink, PlatformAdminGrant
 from .throttle import _key, _lock
 
 
@@ -96,7 +96,8 @@ def request_password_reset(email, source_ip, *, at=None):
                 PasswordResetAttempt.objects.filter(ip_key=ip_key, requested_at__gt=cutoff).count() >= IP_LIMIT):
             return ResetRequestResult()
         PasswordResetAttempt.objects.create(identity_key=identity_key, ip_key=ip_key, requested_at=now)
-        if user is None or not user.is_active or not user.has_usable_password():
+        if (user is None or not user.is_active or not user.has_usable_password()
+                or PlatformAdminGrant.objects.filter(user=user).exists()):
             return ResetRequestResult()
         business_version = lock_user_business_version(user)
         if business_version is None:
@@ -129,6 +130,7 @@ def redeem_password_reset(token, password, *, at=None, confirmation=UNSET):
         link = PasswordResetLink.objects.select_for_update().get(pk=seed.pk)
         now = _operation_time(at)
         if (not user.is_active or not user.has_usable_password() or
+                PlatformAdminGrant.objects.filter(user=user).exists() or
                 business_version is None or link.status != PasswordResetLink.Status.PENDING or
                 link.token_digest != digest or link.expires_at <= now or
                 not constant_time_compare(link.password_digest, _password_fingerprint(user, business_version))):

@@ -85,6 +85,17 @@ from .ops_admin import ops_admin_site
 
 urlpatterns += [path("ops-admin/", ops_admin_site.urls)]
 
+if settings.PLATFORM_MFA_PROTOTYPE:
+    from accounts import platform_mfa
+
+    urlpatterns += [
+        path("platform-admin/login/", platform_mfa.start_login, name="platform-admin-login"),
+        path("platform-admin/enroll/", platform_mfa.start_enrollment, name="platform-admin-enroll"),
+        path("platform-admin/verify/", platform_mfa.verify, name="platform-admin-verify"),
+        path("platform-admin/", platform_mfa.status, name="platform-admin-status"),
+        path("platform-admin/logout/", platform_mfa.sign_out, name="platform-admin-logout"),
+    ]
+
 urlpatterns += [
     path("businesses/<int:business_id>/inventories/new/", inventory_views.inventory_create, name="inventory-create"),
     path("inventories/<int:inventory_id>/rename/", inventory_views.inventory_rename, name="inventory-rename"),

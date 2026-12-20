@@ -4,3 +4,6 @@
 ruff==0.17.4
 coverage==7.17.2
 pip-audit==2.10.1
+
+# Opt-in Platform Admin WebAuthn prototype. Staging and production keep it disabled.
+django-allauth[mfa]==65.23.2
