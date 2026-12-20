@@ -73,6 +73,21 @@ MIDDLEWARE = [
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 
+PLATFORM_MFA_PROTOTYPE = os.environ.get("DJANGO_PLATFORM_MFA_PROTOTYPE") == "true"
+if PLATFORM_MFA_PROTOTYPE:
+    if DJANGO_ENV not in {"development", "test"}:
+        raise ImproperlyConfigured("Platform Admin MFA prototype requires development or test.")
+    INSTALLED_APPS += ["allauth", "allauth.account", "allauth.mfa"]
+    MIDDLEWARE += ["allauth.account.middleware.AccountMiddleware"]
+
+ACCOUNT_SIGNUP_ENABLED = False
+ACCOUNT_USER_MODEL_USERNAME_FIELD = None
+ACCOUNT_LOGIN_METHODS = {"email"}
+ACCOUNT_SIGNUP_FIELDS = ["email*", "password1*", "password2*"]
+MFA_PASSKEY_SIGNUP_ENABLED = False
+MFA_SUPPORTED_TYPES = ["webauthn"]
+MFA_WEBAUTHN_USER_VERIFICATION = "required"
+
 ROOT_URLCONF = "config.urls"
 TEMPLATES = [
     {

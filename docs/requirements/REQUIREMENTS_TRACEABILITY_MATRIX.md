@@ -187,3 +187,9 @@ A context-based assertion correction now checks `PasswordRejected`, its `StaffIn
 | R72-01 private media (TORY-73) | `tests/test_private_media.py` checks anonymous, foreign-business and unassigned denial, assigned inventory access, Manager access to inactive inventories, avatar scope, expired sessions, retired public URLs and orphaned files. `tests/test_media_uploads.py` checks that Caddy proxies requests and only Django mounts the media volume. |
 | R72-02 business and account suspension (TORY-73) | `tests/test_tenant_suspension.py` checks sign-in, export denial, session revocation after reactivation, link invalidation, direct-write guards and both receipt/suspension commit orders. `tests/test_private_media.py` checks media denial during and after suspension with a revoked session. `tests/test_expiry_quarantine.py` verifies scheduled quarantine stays available. |
 | R72-03 membership migration (TORY-73) | `tests/test_tenant_upgrade.py` rehearses a conflict abort and clean upgrade from the CA1 schema with preserved membership, assignment, receipt, actor, audit and balance. `tests/test_phase2_membership_preflight.py` verifies the clean report and rejects new unsupported memberships at the database. |
+
+## Phase 2 Platform Admin access
+
+| Requirement | Verification |
+| --- | --- |
+| R72-01 operator separation and MFA (TORY-74) | `tests/test_platform_admin_grants.py` checks dedicated provisioning, tenant and Django privilege separation, revocation and ordinary credential route denial. `tests/test_platform_mfa.py` covers the local WebAuthn-gated route, one-use enrollment, expired verification, and revocation. See the [operator access prototype](../deployment/PLATFORM_ADMIN_ACCESS.md) for the approved option and remaining rollout work. |

@@ -111,6 +111,25 @@ class User(AbstractUser):
         return (self.email[:1] or "?").upper()
 
 
+class PlatformAdminGrant(models.Model):
+    """Operator-issued entitlement on a dedicated account."""
+
+    user = models.OneToOneField(User, on_delete=models.PROTECT, related_name="platform_admin_grant")
+    granted_at = models.DateTimeField(auto_now_add=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    enrollment_digest = models.CharField(max_length=128, blank=True, editable=False)
+    enrollment_expires_at = models.DateTimeField(null=True, blank=True, editable=False)
+    challenge_id = models.UUIDField(null=True, blank=True, editable=False)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(revoked_at__isnull=True) | Q(revoked_at__gte=models.F("granted_at")),
+                name="platform_admin_revoked_after_grant",
+            ),
+        ]
+
+
 class LoginFailure(models.Model):
     """Hashed throttle state, not the still-open G-09 security audit policy."""
 

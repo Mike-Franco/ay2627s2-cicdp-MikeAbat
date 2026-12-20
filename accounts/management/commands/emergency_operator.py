@@ -1,16 +1,15 @@
 """Provision or recover a separate emergency operator on local PostgreSQL."""
 
 import getpass
-import warnings
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand, CommandError
 from django.db import IntegrityError, transaction
 
 from inventory_access.models import BusinessMembership
+from accounts.management.operator_password import ask_operator_password
 
 
 class Command(BaseCommand):
@@ -38,7 +37,7 @@ class Command(BaseCommand):
             if user_model.objects.filter(email__iexact=email).exists():
                 raise CommandError("This email already belongs to an account. Choose a separate operator email.")
             operator = user_model(email=email, is_active=True, is_staff=True, is_superuser=True)
-            operator.set_password(self._password(operator))
+            operator.set_password(ask_operator_password(operator, "Emergency operator password: ", read_password=getpass.getpass))
             try:
                 with transaction.atomic():
                     operator.save(force_insert=True)
@@ -50,7 +49,7 @@ class Command(BaseCommand):
             return
 
         operator = self._recoverable_operator(user_model.objects, email)
-        password = self._password(operator)
+        password = ask_operator_password(operator, "Emergency operator password: ", read_password=getpass.getpass)
         with transaction.atomic():
             operator = self._recoverable_operator(user_model.objects.select_for_update(), email)
             operator.set_password(password)
@@ -63,22 +62,3 @@ class Command(BaseCommand):
         if operator is None or BusinessMembership.objects.filter(user=operator).exists():
             raise CommandError("Recovery requires an active standalone emergency superuser with no tenant membership.")
         return operator
-
-    @staticmethod
-    def _password(operator):
-        try:
-            with warnings.catch_warnings():
-                warnings.simplefilter("error", getpass.GetPassWarning)
-                password = getpass.getpass("Emergency operator password: ")
-                confirmation = getpass.getpass("Confirm password: ")
-        except (getpass.GetPassWarning, EOFError, OSError, KeyboardInterrupt) as error:
-            raise CommandError("Hidden password input is unavailable.") from error
-        if password != confirmation:
-            raise CommandError("Passwords do not match.")
-        if not password:
-            raise CommandError("Password cannot be blank.")
-        try:
-            validate_password(password, operator)
-        except ValidationError as error:
-            raise CommandError("Password does not meet the configured policy: " + " ".join(error.messages)) from error
-        return password

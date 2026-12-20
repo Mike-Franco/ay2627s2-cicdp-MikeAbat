@@ -95,6 +95,10 @@ jobs:
         run: DJANGO_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(60))')" python manage.py check --deploy --fail-level WARNING
       - name: Run PostgreSQL-backed Django tests under coverage
         run: coverage run manage.py test --verbosity 2
+      - name: Test the opt-in Platform Admin WebAuthn prototype
+        env:
+          DJANGO_PLATFORM_MFA_PROTOTYPE: "true"
+        run: coverage run --append manage.py test tests.test_platform_mfa --noinput
       - name: Enforce coverage threshold (90%)
         run: |
           coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
