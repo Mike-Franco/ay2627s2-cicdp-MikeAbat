@@ -48,6 +48,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
 ]
 AUTH_USER_MODEL = "accounts.User"
+AUTHENTICATION_BACKENDS = ["accounts.backends.TenantBackend"]
 AUTH_PASSWORD_VALIDATORS = [
     {
         "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
@@ -139,11 +140,11 @@ if DJANGO_ENV in {"development", "test"}:
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # Uploaded pictures (TORY-53). Only images re-encoded by config.media are ever
-# stored here. Staging mounts a persistent volume at /app/media and Caddy serves
-# /media/ directly; development serves it through Django (config/urls.py).
-MEDIA_URL = "/media/"
+# stored here. Django authorizes delivery in every environment. Staging keeps
+# the persistent volume mounted only in the web container.
+MEDIA_URL = "/private-media/"
 MEDIA_ROOT = Path(os.environ.get("DJANGO_MEDIA_ROOT", BASE_DIR / "media"))
-# Readable by the proxy container, writable only by the app user.
+# Writable only by the app user.
 FILE_UPLOAD_PERMISSIONS = 0o644
 FILE_UPLOAD_DIRECTORY_PERMISSIONS = 0o755
 

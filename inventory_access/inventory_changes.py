@@ -1,21 +1,28 @@
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
+from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
 from config.media import delete_image_after_commit
 
 from .authorization import manager_memberships
+from .tenant_access import lock_active_business
 from .models import Inventory, InventoryAssignment, InventoryChangeAuditEvent
 
 DUPLICATE_NAME = "An inventory with this name already exists in this business."
 
 
+
 def _lock_manager(user, business_id):
     # Match stock writers: user, membership, assignment, then inventory.
     get_object_or_404(get_user_model().objects.select_for_update(no_key=True), pk=user.pk, is_active=True)
-    return get_object_or_404(manager_memberships(user).select_for_update(no_key=True), business_id=business_id)
+    if lock_active_business(business_id) is None:
+        raise Http404
+    return get_object_or_404(
+        manager_memberships(user).select_for_update(no_key=True, of=("self",)), business_id=business_id,
+    )
 
 
 APPEARANCE = ("icon", "colour", "picture")

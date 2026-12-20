@@ -10,6 +10,8 @@ from django.db import transaction
 from django.utils import timezone
 from django.utils.crypto import constant_time_compare, salted_hmac
 
+from inventory_access.tenant_access import lock_user_business_version
+
 from .password_feedback import PasswordFeedbackError, UNSET, validate_new_password
 
 from .models import PasswordResetAttempt, PasswordResetLink
@@ -49,7 +51,7 @@ def _digest(purpose, value):
     return hashlib.sha256(purpose + value.encode("utf-8")).hexdigest()
 
 
-def _password_fingerprint(user):
+def _password_fingerprint(user, business_version):
     """Keyed fingerprint binding a reset link to the password it was issued for.
 
     The input is Django's stored password hash, never a plaintext password.
@@ -57,7 +59,11 @@ def _password_fingerprint(user):
     SECRET_KEY and a Tory-specific key_salt, so changing the password
     invalidates the link and the stored value is useless without the key.
     """
-    return salted_hmac(PASSWORD_FINGERPRINT_SALT, user.password, algorithm="sha256").hexdigest()
+    # Zero is the CA1 epoch, so existing links survive a clean upgrade.
+    value = user.password if not (user.access_version or business_version) else repr(
+        (user.password, user.access_version, business_version),
+    )
+    return salted_hmac(PASSWORD_FINGERPRINT_SALT, value, algorithm="sha256").hexdigest()
 
 
 def _normalized_email(value):
@@ -92,13 +98,16 @@ def request_password_reset(email, source_ip, *, at=None):
         PasswordResetAttempt.objects.create(identity_key=identity_key, ip_key=ip_key, requested_at=now)
         if user is None or not user.is_active or not user.has_usable_password():
             return ResetRequestResult()
+        business_version = lock_user_business_version(user)
+        if business_version is None:
+            return ResetRequestResult()
         PasswordResetLink.objects.filter(user=user, status=PasswordResetLink.Status.PENDING).update(
             status=PasswordResetLink.Status.SUPERSEDED
         )
         token = secrets.token_urlsafe(32)
         link = PasswordResetLink.objects.create(
             user=user, token_digest=_digest(TOKEN_PURPOSE, token),
-            password_digest=_password_fingerprint(user),
+            password_digest=_password_fingerprint(user, business_version),
             issued_at=now, expires_at=now + LIFETIME,
         )
         return ResetRequestResult(credentials=ResetCredentials(link, token))
@@ -116,12 +125,13 @@ def redeem_password_reset(token, password, *, at=None, confirmation=UNSET):
     with transaction.atomic():
         _lock(identity_key)
         user = get_user_model().objects.select_for_update().get(pk=seed.user_id)
+        business_version = lock_user_business_version(user)
         link = PasswordResetLink.objects.select_for_update().get(pk=seed.pk)
         now = _operation_time(at)
         if (not user.is_active or not user.has_usable_password() or
-                link.status != PasswordResetLink.Status.PENDING or
+                business_version is None or link.status != PasswordResetLink.Status.PENDING or
                 link.token_digest != digest or link.expires_at <= now or
-                not constant_time_compare(link.password_digest, _password_fingerprint(user))):
+                not constant_time_compare(link.password_digest, _password_fingerprint(user, business_version))):
             raise PasswordResetError("This reset link cannot be used.")
         validate_new_password(password, user, confirmation, PasswordRejected)
         user.set_password(password)

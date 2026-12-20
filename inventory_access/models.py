@@ -12,6 +12,8 @@ from .icons import DEFAULT_ICON, ICON_KEYS, ICONS
 
 class Business(models.Model):
     name = models.CharField(max_length=160)
+    is_active = models.BooleanField(default=True)
+    access_version = models.PositiveBigIntegerField(default=0, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
@@ -29,7 +31,10 @@ class BusinessMembership(models.Model):
     is_active = models.BooleanField(default=True)
 
     class Meta:
-        constraints = [models.UniqueConstraint(fields=["business", "user"], name="unique_business_membership")]
+        constraints = [
+            models.UniqueConstraint(fields=["user"], name="one_tenant_membership_per_user"),
+            models.CheckConstraint(condition=models.Q(role__in=("manager", "staff")), name="supported_tenant_role"),
+        ]
 
     def __str__(self):
         return f"{self.user} — {self.business} ({self.role})"

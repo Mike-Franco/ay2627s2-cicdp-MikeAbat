@@ -156,7 +156,7 @@ class ProfilePhotoTests(ProfileTestCase):
         first = self.staff.photo.name
         self.assertRegex(first, r"^avatars/[0-9a-f]{32}\.webp$")
         self.assertTrue(default_storage.exists(first))
-        self.assertContains(self.client.get(reverse("account")), f'src="/media/{first}"')
+        self.assertContains(self.client.get(reverse("account")), f'src="/private-media/{first}"')
 
         self.save_profile(photo_upload=png("blue"))
         self.staff.refresh_from_db()
@@ -212,7 +212,7 @@ class AvatarTests(ProfileTestCase):
     def test_photo_replaces_initials(self):
         self.staff.photo.name = "avatars/abc.webp"
         html = self.render(self.staff, with_name=True)
-        self.assertIn('<img class="avatar avatar-md avatar-photo" src="/media/avatars/abc.webp" alt=""', html)
+        self.assertIn('<img class="avatar avatar-md avatar-photo" src="/private-media/avatars/abc.webp" alt=""', html)
         self.assertIn('<span class="user-ref-name">Sam Tan</span>', html)
 
     def test_history_and_receipt_show_display_names_not_emails(self):

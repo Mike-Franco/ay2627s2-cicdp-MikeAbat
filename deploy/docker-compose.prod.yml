@@ -60,8 +60,6 @@ services:
       - "443:443/udp"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      # Caddy serves /media/ itself, read-only (see Caddyfile).
-      - media:/srv/media:ro
       - caddy_data:/data
       - caddy_config:/config
     depends_on:

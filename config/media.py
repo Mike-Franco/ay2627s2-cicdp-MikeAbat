@@ -9,9 +9,8 @@ anything appended to or embedded in the original file are dropped. The stored
 name is a random UUID, so it reveals nothing about the original file and cannot
 be guessed.
 
-Files are written with Django's default storage (``MEDIA_ROOT``). Staging serves
-them straight from Caddy with ``nosniff`` and a sandboxing CSP; development
-serves them through Django (``config/urls.py``).
+Django stores files under ``MEDIA_ROOT`` and checks authorization before serving
+them with ``nosniff`` and a sandboxing CSP (see ``config.private_media``).
 """
 
 import uuid

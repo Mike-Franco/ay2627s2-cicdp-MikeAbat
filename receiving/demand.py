@@ -116,7 +116,7 @@ def verify_demand_days_for_inventory(*, user_id, inventory_id, days, at=None):
     with transaction.atomic():
         manager_assigned = InventoryAssignment.objects.filter(
             inventory_id=inventory_id, is_active=True, membership__user_id=user_id,
-            membership__user__is_active=True, membership__is_active=True,
+            membership__user__is_active=True, membership__is_active=True, membership__business__is_active=True,
             membership__role=BusinessMembership.Role.MANAGER,
             membership__business_id=F("inventory__business_id"),
         ).exists()

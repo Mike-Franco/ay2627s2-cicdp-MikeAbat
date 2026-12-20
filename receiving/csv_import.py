@@ -12,6 +12,7 @@ from django.db import connection, transaction
 from django.utils import timezone
 
 from catalogue.models import InventoryProduct, Product
+from inventory_access.tenant_access import lock_active_business
 from inventory_access.models import BusinessMembership, Inventory
 
 from .commit_times import current_xid, finalize_stock_import, lock_activation, tracking_enabled
@@ -149,12 +150,14 @@ def import_stock_csv(*, user_id, inventory_id, raw_bytes):
         with connection.cursor() as cursor:
             cursor.execute("SELECT is_active FROM accounts_user WHERE id=%s FOR SHARE", [user_id])
             user_row = cursor.fetchone()
+            if not user_row or not user_row[0] or lock_active_business(hint.business_id) is None:
+                raise CsvImportRejected("Inventory is unavailable.", category="authorization")
             cursor.execute(
                 "SELECT id, role, is_active FROM inventory_access_businessmembership "
                 "WHERE user_id=%s AND business_id=%s FOR SHARE", [user_id, hint.business_id],
             )
             membership = cursor.fetchone()
-            if not user_row or not user_row[0] or not membership or membership[1:] != ("manager", True):
+            if not membership or membership[1:] != ("manager", True):
                 raise CsvImportRejected("Inventory is unavailable.", category="authorization")
             cursor.execute(
                 "SELECT is_active FROM inventory_access_inventoryassignment "

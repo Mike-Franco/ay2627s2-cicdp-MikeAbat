@@ -1,8 +1,13 @@
+from typing import NamedTuple
+
 from django.contrib.auth.models import AbstractUser, UserManager
 from django.core.validators import RegexValidator
 from django.db import models
 from django.db.models import Q
 from django.db.models.functions import Lower
+
+from django.utils.crypto import salted_hmac
+from django.utils.functional import cached_property
 
 from config.palette import DEFAULT_TONE, TONE_CHOICES, TONE_KEYS
 
@@ -44,6 +49,13 @@ PHONE_VALIDATOR = RegexValidator(
 )
 
 
+class TenantAccess(NamedTuple):
+    membership_id: int
+    business_id: int
+    is_active: bool
+    version: int
+
+
 class User(AbstractUser):
     """The database constraint also rejects case collisions from direct ORM writes.
 
@@ -59,6 +71,7 @@ class User(AbstractUser):
     avatar_colour = models.CharField(max_length=12, choices=TONE_CHOICES, default=DEFAULT_TONE)
     # Written only by config.media (re-encoded WebP, random name).
     photo = models.FileField(upload_to="avatars/", max_length=120, blank=True)
+    access_version = models.PositiveBigIntegerField(default=0, editable=False)
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = []
     objects = EmailUserManager()
@@ -68,6 +81,18 @@ class User(AbstractUser):
             models.UniqueConstraint(Lower("email"), name="unique_user_email_ci"),
             models.CheckConstraint(condition=Q(avatar_colour__in=sorted(TONE_KEYS)), name="user_avatar_colour_preset"),
         ]
+
+    @cached_property
+    def tenant_access(self):
+        row = self.business_memberships.values_list(
+            "pk", "business_id", "business__is_active", "business__access_version",
+        ).first() if self.pk else None
+        return TenantAccess(*row) if row else None
+
+    def _get_session_auth_hash(self, secret=None):
+        # The fallback-secret implementation in Django uses this method too.
+        value = repr((self.password, self.access_version, self.tenant_access))
+        return salted_hmac("tory.accounts.session", value, secret=secret, algorithm="sha256").hexdigest()
 
     @property
     def display_label(self):
@@ -124,6 +149,7 @@ class StaffInvitation(models.Model):
         on_delete=models.PROTECT,
         related_name="staff_invitations_sent",
     )
+    business_access_version = models.PositiveBigIntegerField(default=0, editable=False)
     inventories = models.ManyToManyField(
         "inventory_access.Inventory",
         through="StaffInvitationInventory",

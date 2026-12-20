@@ -15,6 +15,7 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError, connection, transaction
 from django.utils import timezone
 
+from inventory_access.tenant_access import lock_active_business
 from inventory_access.models import (
     BusinessMembership,
     Inventory,
@@ -84,6 +85,10 @@ def _locked_manager_scope(manager_id, business_id, inventory_ids, membership_id=
     if manager is None or not manager.is_active:
         raise StaffInvitationError("Manager is not authorised to invite Staff.")
 
+    access_version = lock_active_business(business_id)
+    if access_version is None:
+        raise StaffInvitationError("Manager is not authorised to invite Staff.")
+
     memberships = BusinessMembership.objects.select_for_update().filter(
         user_id=manager.pk,
         business_id=business_id,
@@ -115,7 +120,7 @@ def _locked_manager_scope(manager_id, business_id, inventory_ids, membership_id=
     )
     if len(assignments) != len(inventory_ids):
         raise StaffInvitationError("Manager is not authorised for every selected inventory.")
-    return manager, membership, inventories
+    return manager, membership, inventories, access_version
 
 
 def _account_exists(email):
@@ -125,7 +130,7 @@ def _account_exists(email):
 
 def _pending_for_email(email):
     return list(
-        StaffInvitation.objects.select_for_update()
+        StaffInvitation.objects.select_related("business").select_for_update(of=("self",))
         .filter(target_email__iexact=email, status=StaffInvitation.Status.PENDING)
         .order_by("pk")
     )
@@ -134,7 +139,10 @@ def _pending_for_email(email):
 def _expire_stale(pending, now):
     current = []
     for invitation in pending:
-        if invitation.expires_at <= now:
+        if invitation.business_access_version != invitation.business.access_version:
+            invitation.status = StaffInvitation.Status.REVOKED
+            invitation.save(update_fields=["status"])
+        elif invitation.expires_at <= now:
             invitation.status = StaffInvitation.Status.EXPIRED
             invitation.save(update_fields=["status"])
         else:
@@ -160,12 +168,13 @@ def _enforce_manager_daily_limit(manager_id, now):
         raise StaffInvitationError("The Manager invitation limit has been reached for today.")
 
 
-def _new_invitation(manager, membership, email, inventory_ids, now):
+def _new_invitation(manager, membership, email, inventory_ids, now, access_version):
     token = secrets.token_urlsafe(32)
     digest = hashlib.sha256(TOKEN_PURPOSE + token.encode("utf-8")).hexdigest()
     invitation = StaffInvitation.objects.create(
         target_email=email,
         business_id=membership.business_id,
+        business_access_version=access_version,
         manager_membership=membership,
         invited_by=manager,
         token_digest=digest,
@@ -193,14 +202,15 @@ def prepare_staff_invitation(manager, *, business_id, target_email, inventory_id
     try:
         with transaction.atomic():
             _identity_lock(email)
-            manager, membership, _ = _locked_manager_scope(
+            manager, membership, _, access_version = _locked_manager_scope(
                 getattr(manager, "pk", None), business_id, selected_ids
             )
             if _account_exists(email):
                 raise StaffInvitationError("An account already exists for this email.")
 
             pending = _pending_for_email(email)
-            if pending and pending[0].business_id != membership.business_id:
+            if (pending and pending[0].business_id != membership.business_id
+                    and pending[0].business_access_version == pending[0].business.access_version):
                 raise StaffInvitationError("The invitation could not be issued.")
             now = _operation_time(at)
             pending = _expire_stale(pending, now)
@@ -210,7 +220,7 @@ def prepare_staff_invitation(manager, *, business_id, target_email, inventory_id
                 raise StaffInvitationError("A pending invitation already exists; replace it to resend.")
 
             _enforce_manager_daily_limit(manager.pk, now)
-            return _new_invitation(manager, membership, email, selected_ids, now)
+            return _new_invitation(manager, membership, email, selected_ids, now, access_version)
     except IntegrityError as error:
         _translate_integrity_error(error)
 
@@ -250,9 +260,11 @@ def replace_staff_invitation(manager, invitation_id, *, inventory_ids=None, at=N
             )
             selected_ids = old_ids if inventory_ids is None else _inventory_ids(inventory_ids)
             scope_ids = tuple(sorted(set(old_ids) | set(selected_ids)))
-            actor, membership, _ = _locked_manager_scope(
+            actor, membership, _, access_version = _locked_manager_scope(
                 getattr(manager, "pk", None), invitation.business_id, scope_ids
             )
+            if invitation.business_access_version != access_version:
+                raise StaffInvitationError("The invitation could not be changed.")
             if _account_exists(email):
                 raise StaffInvitationError("An account already exists for this email.")
 
@@ -268,7 +280,7 @@ def replace_staff_invitation(manager, invitation_id, *, inventory_ids=None, at=N
                 else StaffInvitation.Status.SUPERSEDED
             )
             invitation.save(update_fields=["status"])
-            return _new_invitation(actor, membership, email, selected_ids, now)
+            return _new_invitation(actor, membership, email, selected_ids, now, access_version)
     except IntegrityError as error:
         _translate_integrity_error(error)
 
@@ -288,9 +300,11 @@ def revoke_staff_invitation(manager, invitation_id, *, at=None):
             .order_by("inventory_id")
             .values_list("inventory_id", flat=True)
         )
-        _locked_manager_scope(
+        _, _, _, access_version = _locked_manager_scope(
             getattr(manager, "pk", None), invitation.business_id, inventory_ids
         )
+        if invitation.business_access_version != access_version:
+            raise StaffInvitationError("The invitation could not be changed.")
         pending = _pending_for_email(invitation.target_email)
         if len(pending) != 1 or pending[0].pk != invitation.pk:
             raise StaffInvitationError("The invitation could not be changed.")
@@ -340,14 +354,14 @@ def redeem_staff_invitation(token, password, *, at=None, confirmation=UNSET):
                 .order_by("inventory_id")
                 .values_list("inventory_id", flat=True)
             )
-            _, membership, inventories = _locked_manager_scope(
+            _, membership, inventories, access_version = _locked_manager_scope(
                 invitation.invited_by_id,
                 invitation.business_id,
                 inventory_ids,
                 membership_id=invitation.manager_membership_id,
             )
             now = _operation_time(at)
-            if invitation.expires_at <= now:
+            if invitation.business_access_version != access_version or invitation.expires_at <= now:
                 raise StaffInvitationError("The invitation is invalid or no longer usable.")
             if _account_exists(invitation.target_email):
                 raise StaffInvitationError("The invitation is invalid or no longer usable.")

@@ -97,6 +97,14 @@ class ExpiryQuarantineTests(TransactionTestCase):
         self.link.refresh_from_db()
         self.assertEqual(self.link.physical_quantity_units, 5)
 
+    def test_scheduled_quarantine_keeps_working_for_suspended_business(self):
+        batch = self.expired_batch()
+        Business.objects.filter(pk=self.business.pk).update(is_active=False)
+        self.assertEqual(process_expiry_quarantine(), 1)
+        batch.refresh_from_db()
+        self.assertEqual(batch.quarantined_quantity_units, batch.remaining_quantity_units)
+        self.assertEqual(batch.expiry_event.business_id, self.business.pk)
+
     def test_delayed_recording_preserves_effective_and_actual_times(self):
         batch = self.expired_batch(days_ago=1)
         self.assertEqual(process_expiry_quarantine(), 1)

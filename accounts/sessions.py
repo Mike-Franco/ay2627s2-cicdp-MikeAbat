@@ -3,8 +3,11 @@
 from functools import wraps
 
 from django.contrib.auth import logout
+from django.db import transaction
 from django.shortcuts import redirect
 from django.utils import timezone
+
+from inventory_access.tenant_access import lock_active_business
 
 
 IDLE_SECONDS = 30 * 60
@@ -19,6 +22,18 @@ def start_session(request):
     request.session[CREATED_KEY] = now
     request.session[ACTIVE_KEY] = now
     request.session.set_expiry(ABSOLUTE_SECONDS)
+
+
+def session_deadlines_valid(request, now):
+    """Check the workspace session clocks without refreshing idle activity."""
+    created = request.session.get(CREATED_KEY)
+    active = request.session.get(ACTIVE_KEY)
+    return (
+        isinstance(created, (int, float))
+        and isinstance(active, (int, float))
+        and 0 <= now - created < ABSOLUTE_SECONDS
+        and 0 <= now - active < IDLE_SECONDS
+    )
 
 
 def protected_view(view):
@@ -40,20 +55,19 @@ def protected_view(view):
             return redirect("login")
 
         now = timezone.now().timestamp()
-        created = request.session.get(CREATED_KEY)
-        active = request.session.get(ACTIVE_KEY)
-        if (
-            not isinstance(created, (int, float))
-            or not isinstance(active, (int, float))
-            or now < created
-            or now < active
-            or now - created >= ABSOLUTE_SECONDS
-            or now - active >= IDLE_SECONDS
-        ):
+        if not session_deadlines_valid(request, now):
             logout(request)
             return redirect("login")
 
-        response = view(request, *args, **kwargs)
+        tenant = request.user.tenant_access
+        if tenant and request.method not in {"GET", "HEAD", "OPTIONS", "TRACE"}:
+            with transaction.atomic():
+                if lock_active_business(tenant.business_id) != tenant.version:
+                    logout(request)
+                    return redirect("login")
+                response = view(request, *args, **kwargs)
+        else:
+            response = view(request, *args, **kwargs)
         if response.status_code < 400:
             request.session[ACTIVE_KEY] = now
         return response

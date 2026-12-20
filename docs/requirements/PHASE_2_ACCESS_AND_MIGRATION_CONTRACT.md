@@ -12,19 +12,21 @@ Platform Admin is an operator-issued grant on a dedicated account without a tena
 
 Business suspension denies tenant authentication and protected requests, tenant mutations, and private media. Account suspension denies the affected account independently of business status. Capture account and business access versions when establishing a session, compare them on every protected request, and invalidate existing versions on suspension. Reactivation requires a new sign-in even for sessions that were never presented while suspended. Existing CA1 sessions lacking the new version data should sign in again at upgrade.
 
-Proposed link policy for owner review:
+Suspension behavior implemented under TORY-73.
 
 - Reject issue, resend, and redemption of Staff invitations for a suspended business, checking state inside the transaction. Invalidate pre-suspension links without deleting their records. After reactivation, the authorized Manager issues a fresh invitation with current inventory assignments.
 - Return the same generic password reset acknowledgement for suspended users and active or unknown identities. During suspension, suppress delivery and deny redemption. Invalidate pre-suspension links through the account or business access version so reactivation requires a fresh request. Preserve reset and invitation behaviour for active businesses.
 - Allow only narrowly scoped scheduled expiry quarantine, committed movement timestamp finalization, and documented operational backups during suspension. Quarantine and finalization preserve integrity of previously committed records. The job identity gains no interactive tenant privileges.
 
-Finalize the lock order across user, business, membership, assignment, and stock parent rows before changing PostgreSQL triggers. A mutation that has acquired the applicable authorization locks may finish before suspension commits. A mutation that obtains authorization after suspension commits is denied. Test both orders against PostgreSQL.
+Stock and catalogue services lock the account and take a shared business row lock before completing their membership and assignment checks and locking stock parent rows. A protected HTTP mutation first takes a shared business lock to verify the session's version. Shared business locks coexist. The status update only takes the business row lock and changes its access version. A mutation that has acquired the applicable authorization locks may finish before suspension commits. A mutation that obtains authorization after suspension commits is denied. Invitation transitions lock the recipient identity before changing any pending link. PostgreSQL tests cover both suspension and receipt orders.
 
 ## R72-03 Migration and data preservation
 
 Begin with an authorized PostgreSQL snapshot or sanitized restored copy. Run a read-only report of users with more than one membership, including inactive membership rows, and of unsupported membership roles and privileged accounts with tenant memberships. Record counts and review conflicting record IDs in a restricted channel. Stop constraint rollout and consult the owner if conflicts exist. Preserve all historic IDs, actor relationships, audit and stock evidence, and demo records.
 
 Add status and version fields with compatible defaults and deploy checks before enabling status changes. After preflight, enforce role and membership constraints. Check fresh migration and upgrade from a representative CA1 dataset. Verify row counts and stock and audit invariants before and after upgrade. Rehearse restoring the database and media and rolling back the release artifact before enabling signup. A rollback that removes enforcement requires keeping signup disabled and the affected environment restricted until controls are restored.
+
+Run `python manage.py check_phase2_memberships` against the authorized CA1 copy before enabling startup migrations or upgrading the release. The migration repeats the check under table locks and aborts if it finds any conflict. Keep a conflicting CA1 database on its existing schema pending owner-approved resolution. Provisioning a separate operator and changing legacy privileges are separate operations.
 
 ## R72-04 Security and release boundaries
 

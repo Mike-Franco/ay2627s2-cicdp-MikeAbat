@@ -4,8 +4,10 @@ from django.contrib import messages
 from django.contrib.auth import update_session_auth_hash
 from django.contrib.sessions.models import Session
 from django.db import transaction
-from django.shortcuts import redirect, render
+from django.http import Http404
+from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.utils.crypto import constant_time_compare
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods
 
@@ -38,28 +40,41 @@ def end_other_sessions(user, keep_session_key):
 @protected_view
 @require_http_methods(["GET", "POST"])
 def account(request):
-    form = AccountPasswordChangeForm(request.user, request.POST or None)
-    if request.method == "POST" and form.is_valid():
-        user = form.save()
+    if request.method == "GET":
+        return _render_account(request)
+    with transaction.atomic():
+        user = _account_for_write(request)
+        form = AccountPasswordChangeForm(user, request.POST)
+        if not form.is_valid():
+            return _render_account(request, password_form=form, status=400)
+        user = form.save(commit=False)
+        user.save(update_fields=["password"])
         update_session_auth_hash(request, user)
         ended = end_other_sessions(user, request.session.session_key)
-        messages.success(request, "Password changed." + (
-            f" Signed out {ended} other session{'s' if ended != 1 else ''}." if ended else ""))
-        return redirect("account")
-    return _render_account(request, password_form=form, status=400 if request.method == "POST" else 200)
+    messages.success(request, "Password changed." + (
+        f" Signed out {ended} other session{'s' if ended != 1 else ''}." if ended else ""))
+    return redirect("account")
+
+
+def _account_for_write(request):
+    user = get_object_or_404(
+        User.objects.select_for_update(no_key=True), pk=request.user.pk,
+        is_active=True, access_version=request.user.access_version,
+    )
+    if not constant_time_compare(user.password, request.user.password):
+        raise Http404
+    return user
 
 
 @protected_view
 @require_http_methods(["POST"])
 def account_profile(request):
     """Save the signed-in user's own profile. There is no way to name another user."""
-    # A fresh row, so an invalid submission never leaks into request.user
-    # (the sidebar would otherwise show the rejected values).
-    user = User.objects.get(pk=request.user.pk)
-    form = ProfileForm(request.POST, request.FILES, instance=user)
-    if not form.is_valid():
-        return _render_account(request, profile_form=form, status=400)
     with transaction.atomic():
+        user = _account_for_write(request)
+        form = ProfileForm(request.POST, request.FILES, instance=user)
+        if not form.is_valid():
+            return _render_account(request, profile_form=form, status=400)
         user = form.save(commit=False)
         old_photo = user.photo.name
         new_photo = form.cleaned_data["photo_upload"]

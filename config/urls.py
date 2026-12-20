@@ -11,6 +11,7 @@ from accounts import reset_views
 from accounts import deactivation_views
 from inventory_access import views as inventory_views
 from config.health import healthz
+from config.private_media import private_picture
 from catalogue import categories, dashboard_views, views as catalogue_views
 from inventory_access import team_lists
 from receiving import views as receiving_views
@@ -66,11 +67,10 @@ if settings.DJANGO_ENV == "development" and not settings.DEBUG:
     urlpatterns += [re_path(r"^static/(?P<path>.*)$", serve_static, {
         "document_root": settings.BASE_DIR / "static", "show_indexes": False,
     })]
-if settings.DJANGO_ENV == "development":
-    # Uploaded pictures (TORY-53). Staging serves /media/ from Caddy instead.
-    urlpatterns += [re_path(r"^media/(?P<path>.*)$", serve_static, {
-        "document_root": settings.MEDIA_ROOT, "show_indexes": False,
-    })]
+urlpatterns += [
+    re_path(r"^private-media/(?P<folder>avatars|inventories)/(?P<filename>[A-Za-z0-9_-]+\.webp)$",
+            private_picture, name="private-picture"),
+]
 
 urlpatterns += [
     path("inventories/<int:inventory_id>/products/stock.csv", catalogue_views.export_inventory_stock, name="export-inventory-stock"),

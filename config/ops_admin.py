@@ -65,6 +65,12 @@ class BusinessAdmin(admin.ModelAdmin):
     search_fields = ("name",)
     list_filter = ("created_at",)
 
+    def save_model(self, request, obj, form, change):
+        if change:
+            obj.save(update_fields=["name"])
+        else:
+            super().save_model(request, obj, form, change)
+
     def get_readonly_fields(self, request, obj=None):
         # The demo business keeps its name so the guard stays tied to it alone.
         if obj is not None and obj.name == DEMO_BUSINESS_NAME:
