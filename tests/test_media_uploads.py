@@ -174,22 +174,19 @@ class MediaDeploymentConfigTests(SimpleTestCase):
     """Guards for the staging wiring; behaviour was checked against Caddy 2.11.9."""
 
     def test_settings(self):
-        self.assertEqual(settings.MEDIA_URL, "/media/")
+        self.assertEqual(settings.MEDIA_URL, "/private-media/")
         self.assertEqual(settings.FILE_UPLOAD_PERMISSIONS, 0o644)
 
-    def test_caddy_serves_only_webp_media_with_nosniff_and_sandbox(self):
+    def test_caddy_proxies_pictures_to_django(self):
         caddyfile = (ROOT / "deploy" / "Caddyfile").read_text(encoding="utf-8")
-        block = caddyfile[caddyfile.index("handle @media"):caddyfile.index("\thandle {")]
-        self.assertIn('X-Content-Type-Options "nosniff"', block)
-        self.assertRegex(block, r"Content-Security-Policy \"default-src 'none'; sandbox")
-        self.assertIn(r"\.webp$", block)
-        self.assertIn("respond @not_picture 404", block)
+        self.assertIn("handle /private-media/* {\n\t\treverse_proxy web:8000", caddyfile)
+        self.assertNotIn("file_server", caddyfile)
         self.assertIn("img-src 'self' data:", caddyfile)
 
-    def test_media_volume_is_shared_read_only_with_caddy(self):
+    def test_media_volume_is_mounted_only_in_the_web_container(self):
         compose = (ROOT / "deploy" / "docker-compose.prod.yml").read_text(encoding="utf-8")
+        self.assertEqual(compose.count("- media:"), 1)
         self.assertIn("- media:/app/media", compose)
-        self.assertIn("- media:/srv/media:ro", compose)
         self.assertRegex(compose, r"(?m)^volumes:\n(  \w+:\n)*  media:")
 
     def test_backups_and_restores_include_media(self):

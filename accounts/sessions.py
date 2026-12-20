@@ -21,6 +21,18 @@ def start_session(request):
     request.session.set_expiry(ABSOLUTE_SECONDS)
 
 
+def session_deadlines_valid(request, now):
+    """Check the workspace session clocks without refreshing idle activity."""
+    created = request.session.get(CREATED_KEY)
+    active = request.session.get(ACTIVE_KEY)
+    return (
+        isinstance(created, (int, float))
+        and isinstance(active, (int, float))
+        and 0 <= now - created < ABSOLUTE_SECONDS
+        and 0 <= now - active < IDLE_SECONDS
+    )
+
+
 def protected_view(view):
     """Check both G-07 clocks on every decorated protected request.
 
@@ -40,16 +52,7 @@ def protected_view(view):
             return redirect("login")
 
         now = timezone.now().timestamp()
-        created = request.session.get(CREATED_KEY)
-        active = request.session.get(ACTIVE_KEY)
-        if (
-            not isinstance(created, (int, float))
-            or not isinstance(active, (int, float))
-            or now < created
-            or now < active
-            or now - created >= ABSOLUTE_SECONDS
-            or now - active >= IDLE_SECONDS
-        ):
+        if not session_deadlines_valid(request, now):
             logout(request)
             return redirect("login")
 

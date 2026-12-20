@@ -21,8 +21,7 @@ flowchart TB
         django -->|"psycopg, CONN_MAX_AGE 60"| db
         db --- pgdata
         caddy --- caddydata
-        django -->|"writes re-encoded WebP"| mediavol
-        caddy -->|"serves /media/ read-only"| mediavol
+        django -->|"writes and serves re-encoded WebP"| mediavol
         cron -->|"docker compose exec"| django
     end
 
@@ -41,7 +40,7 @@ flowchart TB
 
 | Element | Responsibility |
 | --- | --- |
-| Caddy | Obtains and renews the certificate for `TORY_DOMAIN`, redirects HTTP to HTTPS, and is the only container publishing ports. Serves uploaded pictures under `/media/` directly from the read-only `media` volume (TORY-53). |
+| Caddy | Obtains and renews the certificate for `TORY_DOMAIN`, redirects HTTP to HTTPS, and is the only container publishing ports. Proxies private picture requests to Django for authorization (TORY-73). |
 | web (gunicorn + Django) | Runs migrations on start (entrypoint) and serves the app and static files. `/healthz` checks the database. It trusts Caddy's forwarded scheme and client address only because nothing else can reach it. |
 | PostgreSQL | Stores all data on the `pgdata` volume. Its triggers enforce stock and audit invariants, and commit timestamps attribute CSV demand. |
 | Host cron | Runs the idempotent TORY-19 jobs every five minutes and records a heartbeat. An hourly GitHub workflow fails if the heartbeat is older than 15 minutes. |

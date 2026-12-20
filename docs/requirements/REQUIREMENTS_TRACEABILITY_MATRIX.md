@@ -178,3 +178,10 @@ A context-based assertion correction now checks `PasswordRejected`, its `StaffIn
 **Owner follow-up, 19 November 2026:** The owner gave a qualified general report that the account-feedback feature works. No itemized browser matrix or full acceptance is inferred from this report. Further UI polish is deferred. The report does not close browser verification of the new feedback behavior, hosted CI or overall TORY-11 acceptance.
 
 **Verification history retained:** The first 92-test combined run had three assertion failures in the legacy invitation policy test because it expected obsolete generic wording; test database teardown succeeded and actual Python exit was 1. After correcting that test to check `PasswordRejected`, compatibility with `StaffInvitationError` and exact field reasons while preserving validator-code and no-mutation assertions, the combined suite passed all 92 tests with zero failures/errors/skips, actual Python exit 0 and successful `test_tory` teardown. PostgreSQL concurrency cases ran. The earlier failure remains historical evidence.
+
+
+## Phase 2 tenant enforcement
+
+| Requirement | Verification |
+| --- | --- |
+| R72-01 private media (TORY-73) | `tests/test_private_media.py` checks anonymous, foreign-business and unassigned denial, assigned inventory access, Manager access to inactive inventories, avatar scope, expired sessions, retired public URLs and orphaned files. `tests/test_media_uploads.py` checks that Caddy proxies requests and only Django mounts the media volume. |

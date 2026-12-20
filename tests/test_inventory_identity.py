@@ -180,7 +180,7 @@ class InventoryIdentityTests(TestCase):
         self.assertIn('<span class="inventory-badge-name">Cold room</span>', html)
         self.inventory.picture.name = "inventories/abc.webp"
         html = render_to_string("includes/inventory_badge.html", {"inventory": self.inventory, "icon_only": True})
-        self.assertIn('src="/media/inventories/abc.webp"', html)
+        self.assertIn('src="/private-media/inventories/abc.webp"', html)
         self.assertNotIn("Cold room", html)
 
     def test_badge_appears_in_switcher_breadcrumb_and_inventory_list(self):

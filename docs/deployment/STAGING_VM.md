@@ -80,12 +80,12 @@ Changing `POSTGRES_PASSWORD` in GitHub does not change the existing database rol
 
 ## Uploaded pictures (TORY-53)
 
-Inventory pictures and profile photos are stored on the `media` Docker volume, mounted at `/app/media` in the web container (the only path the app user can write) and read-only at `/srv/media` in Caddy.
+Inventory pictures and profile photos are stored on the `media` Docker volume, mounted at `/app/media` in the web container (the only path the app user can write).
 
 - **What is stored.** Only files produced by the shared pipeline in [`config/media.py`](../../config/media.py): the upload must be a JPEG, PNG or WebP of at most 2 MB that Pillow can decode (format is checked from the bytes, not the file name or browser-supplied type; HTML, SVG and other files renamed to `.png` are rejected, as are images over 40 megapixels). The pixels are re-encoded to a new WebP file at most 512 px on the longest side, which drops EXIF/GPS data, comments, colour profiles and anything appended to the file. The stored name is a random UUID. Replacing or removing a picture deletes the old file after the database change commits.
-- **How it is served.** Caddy answers `/media/*` itself without reaching Django. Only `*.webp` paths are served; anything else, including directory paths, is a 404. Responses carry `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`, `Cross-Origin-Resource-Policy: same-origin` and a one-year immutable cache (names never change). Pages keep `img-src 'self' data:`, so pictures can only come from Tory itself.
-- **Access.** Picture URLs are not behind sign-in; their 128-bit random names are the protection. Do not use the pipeline for confidential documents.
-- **Development.** `DJANGO_ENV=development` serves `/media/` through Django (`config/urls.py`) from `MEDIA_ROOT` (`./media`, or `DJANGO_MEDIA_ROOT`); the local compose file keeps it on its own `media` volume. Tests use a temporary folder.
+- **How it is served.** Django serves `/private-media/` after checking the session and the viewer's scope. Inventory pictures use the existing inventory access rules. Profile photos are visible to their owner, authorized inventory peers and Managers who can view the Staff account.
+- **Response headers.** WebP responses carry `nosniff`, a sandboxing content security policy, same-origin resource policy and `Cache-Control: private, no-store`. The old `/media/` path is retired. Copies previously cached under that path cannot be recalled.
+- **Development.** Django uses the same checks with local `MEDIA_ROOT` or the Compose media volume. Tests use temporary storage.
 
 ## Backups (NFR-008)
 
