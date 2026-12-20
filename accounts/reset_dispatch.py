@@ -3,9 +3,14 @@
 from concurrent.futures import ThreadPoolExecutor
 from threading import BoundedSemaphore, Lock
 
-from django.db import close_old_connections, connections
+from django.contrib.auth import get_user_model
+from django.db import close_old_connections, connections, transaction
+from django.utils.crypto import constant_time_compare
 
-from .password_resets import request_password_reset
+from inventory_access.tenant_access import lock_user_business_version
+
+from .models import PasswordResetLink
+from .password_resets import _password_fingerprint, request_password_reset
 from .reset_email import ResetDeliveryError, delivery_origin, send_reset
 
 
@@ -19,7 +24,16 @@ def _run_reset(email, source_ip):
     origin = delivery_origin()
     result = request_password_reset(email, source_ip)
     if result.credentials is not None:
-        send_reset(result.credentials, origin)
+        link = result.credentials.link
+        with transaction.atomic():
+            user = get_user_model().objects.select_for_update().get(pk=link.user_id)
+            business_version = lock_user_business_version(user)
+            if (
+                user.is_active and business_version is not None
+                and constant_time_compare(link.password_digest, _password_fingerprint(user, business_version))
+                and PasswordResetLink.objects.filter(pk=link.pk, status=PasswordResetLink.Status.PENDING).exists()
+            ):
+                send_reset(result.credentials, origin)
 
 
 def process_reset(email, source_ip):

@@ -4,6 +4,7 @@ from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Exists, OuterRef
 
+from inventory_access.tenant_access import lock_active_business
 from inventory_access.models import BusinessMembership, Inventory, InventoryAssignment
 
 
@@ -54,7 +55,7 @@ def _eligible(actor, target, business_id, *, lock=False):
 def visible_staff(actor_id, business_id):
     """Only return account details for currently eligible targets."""
     manager = BusinessMembership.objects.filter(
-        user_id=actor_id, user__is_active=True, business_id=business_id,
+        user_id=actor_id, user__is_active=True, business_id=business_id, business__is_active=True,
         role=BusinessMembership.Role.MANAGER, is_active=True,
     )
     allowed = InventoryAssignment.objects.filter(
@@ -82,7 +83,7 @@ def deactivate_staff(actor_id, business_id, target_id):
     with transaction.atomic():
         actor = User.objects.select_for_update().filter(pk=actor_id).first()
         target = User.objects.select_for_update().filter(pk=target_id).first()
-        if not _eligible(actor, target, business_id, lock=True):
+        if lock_active_business(business_id) is None or not _eligible(actor, target, business_id, lock=True):
             raise StaffDeactivationRejected("Staff account is unavailable.")
         if target.is_active:
             target.is_active = False

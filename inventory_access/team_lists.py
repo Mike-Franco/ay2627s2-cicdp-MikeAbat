@@ -86,6 +86,8 @@ def invitation_list(request, business_id):
     invitations = StaffInvitation.objects.filter(
         Exists(links), ~Exists(links.exclude(inventory_id__in=inventories.values("pk"))), business_id=business_id,
     ).annotate(display_status=Case(
+        When(status=StaffInvitation.Status.PENDING, business_access_version__lt=F("business__access_version"),
+             then=Value(StaffInvitation.Status.REVOKED)),
         When(status=StaffInvitation.Status.PENDING, expires_at__lte=timezone.now(),
              then=Value(StaffInvitation.Status.EXPIRED)),
         default=F("status"), output_field=CharField(),

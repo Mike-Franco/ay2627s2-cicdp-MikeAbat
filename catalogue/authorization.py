@@ -2,6 +2,7 @@ from django.db import connection
 from django.db.models import Exists, OuterRef
 
 from inventory_access.authorization import authorized_inventories, get_authorized_inventory
+from inventory_access.tenant_access import lock_active_business
 from inventory_access.models import BusinessMembership, InventoryAssignment
 
 from .models import InventoryProduct
@@ -34,13 +35,14 @@ def lock_manager_assignment_ids(user_id, business_id):
     with connection.cursor() as cursor:
         cursor.execute("SELECT is_active FROM accounts_user WHERE id=%s FOR SHARE", [user_id])
         user_state = cursor.fetchone()
+        if not user_state or not user_state[0] or lock_active_business(business_id) is None:
+            return set()
         cursor.execute(
             "SELECT id, role, is_active FROM inventory_access_businessmembership "
             "WHERE user_id=%s AND business_id=%s FOR SHARE", [user_id, business_id],
         )
         membership = cursor.fetchone()
-        if (not user_state or not user_state[0] or not membership
-                or membership[1:] != (BusinessMembership.Role.MANAGER, True)):
+        if not membership or membership[1:] != (BusinessMembership.Role.MANAGER, True):
             return set()
         cursor.execute(
             "SELECT inventory_id, is_active FROM inventory_access_inventoryassignment "
@@ -54,7 +56,7 @@ def can_manage_product_lifecycle(user, product):
     if not user.is_authenticated or not user.is_active:
         return False
     membership = BusinessMembership.objects.filter(
-        user=user, business_id=product.business_id,
+        user=user, business_id=product.business_id, business__is_active=True,
         role=BusinessMembership.Role.MANAGER, is_active=True,
     ).first()
     if membership is None:
@@ -71,7 +73,7 @@ def can_manage_product_lifecycle(user, product):
 def manageable_lifecycle_product_ids(user, business_id, product_ids):
     """Find scoped products whose entire inventory assignment set is managed."""
     assigned = InventoryAssignment.objects.filter(
-        membership__user=user, membership__business_id=business_id,
+        membership__user=user, membership__business_id=business_id, membership__business__is_active=True,
         membership__role=BusinessMembership.Role.MANAGER, membership__is_active=True,
         is_active=True,
     ).values("inventory_id")

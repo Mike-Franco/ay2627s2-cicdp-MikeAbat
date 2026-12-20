@@ -1,9 +1,11 @@
 from django import forms
 from django.contrib import messages
+from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 from django.db.models import Exists, OuterRef
 from django.db.models.deletion import ProtectedError
 from django.db.models.functions import Lower
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
@@ -27,9 +29,17 @@ class CategoryForm(PlainLabelsMixin, forms.ModelForm):
 
 
 def _business(request, business_id):
-    return get_object_or_404(
-        manager_memberships(request.user).select_related("business"), business_id=business_id,
-    ).business
+    tenant = request.user.tenant_access
+    if tenant is None or tenant.business_id != business_id:
+        raise Http404
+    managers = manager_memberships(request.user).select_related("business")
+    if request.method == "POST":
+        get_object_or_404(
+            get_user_model().objects.select_for_update(no_key=True), pk=request.user.pk,
+            is_active=True, access_version=request.user.access_version,
+        )
+        managers = managers.select_for_update(no_key=True, of=("self",))
+    return get_object_or_404(managers, business_id=business_id).business
 
 
 @protected_view

@@ -111,3 +111,15 @@ class PrivatePictureTests(TestCase):
         self.inventory.save(update_fields=["picture"])
         self.sign_in(self.staff)
         self.assertEqual(self.client.get(self.inventory.picture.url).status_code, 404)
+
+
+    def test_business_suspension_denies_private_media_and_revokes_the_old_session(self):
+        self.sign_in(self.staff)
+        self.assert_picture(self.inventory.picture.url)
+        Business.objects.filter(pk=self.business.pk).update(is_active=False)
+        self.assertEqual(self.client.get(self.inventory.picture.url).status_code, 404)
+        Business.objects.filter(pk=self.business.pk).update(is_active=True)
+        self.assertEqual(self.client.get(self.staff.photo.url).status_code, 404)
+        fresh_user = get_user_model().objects.get(pk=self.staff.pk)
+        self.sign_in(fresh_user)
+        self.assert_picture(fresh_user.photo.url)

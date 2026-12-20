@@ -3,8 +3,11 @@
 from functools import wraps
 
 from django.contrib.auth import logout
+from django.db import transaction
 from django.shortcuts import redirect
 from django.utils import timezone
+
+from inventory_access.tenant_access import lock_active_business
 
 
 IDLE_SECONDS = 30 * 60
@@ -56,7 +59,15 @@ def protected_view(view):
             logout(request)
             return redirect("login")
 
-        response = view(request, *args, **kwargs)
+        tenant = request.user.tenant_access
+        if tenant and request.method not in {"GET", "HEAD", "OPTIONS", "TRACE"}:
+            with transaction.atomic():
+                if lock_active_business(tenant.business_id) != tenant.version:
+                    logout(request)
+                    return redirect("login")
+                response = view(request, *args, **kwargs)
+        else:
+            response = view(request, *args, **kwargs)
         if response.status_code < 400:
             request.session[ACTIVE_KEY] = now
         return response

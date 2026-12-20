@@ -12,6 +12,7 @@ from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods, require_POST
 
 from catalogue.pagination import paginate
+from inventory_access.tenant_access import lock_active_business
 from inventory_access.models import BusinessMembership, Inventory
 from .invitation_email import InvitationDeliveryError, ensure_delivery_ready, send_invitation
 from .invitations import (StaffInvitationError, prepare_staff_invitation,
@@ -26,7 +27,7 @@ from .access_errors import account_not_found
 def _scope(request, business_id):
     membership = BusinessMembership.objects.filter(
         user=request.user, business_id=business_id,
-        role=BusinessMembership.Role.MANAGER, is_active=True,
+        role=BusinessMembership.Role.MANAGER, is_active=True, business__is_active=True,
     ).first()
     if membership is None:
         raise Http404
@@ -56,7 +57,10 @@ def _visible_invitation(request, business_id, invitation_id, inventories):
 def _deliver_after_commit(request, credentials, origin):
     def deliver():
         try:
-            send_invitation(credentials, origin)
+            invitation = credentials.invitation
+            with transaction.atomic():
+                if lock_active_business(invitation.business_id) == invitation.business_access_version:
+                    send_invitation(credentials, origin)
         except InvitationDeliveryError:
             # The pending record remains eligible for an authorised replacement.
             messages.error(request, "Delivery failed. An authorised Manager can replace the invitation.")

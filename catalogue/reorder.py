@@ -6,6 +6,7 @@ from math import ceil
 from django.db import connection, transaction
 from django.utils import timezone
 
+from inventory_access.tenant_access import lock_active_business
 from inventory_access.models import BusinessMembership, Inventory, InventoryAssignment
 from receiving.demand import _forecast_locked
 from receiving.services import ReceiptRejected, _lock_authorized_scope, quarantine_quantity
@@ -78,7 +79,7 @@ def can_edit_shared_settings(user, product):
     if not user.is_authenticated or not user.is_active or not product.is_active:
         return False
     membership = BusinessMembership.objects.filter(
-        user=user, business_id=product.business_id,
+        user=user, business_id=product.business_id, business__is_active=True,
         role=BusinessMembership.Role.MANAGER, is_active=True,
     ).first()
     if membership is None:
@@ -109,13 +110,15 @@ def save_shared_settings(*, user_id, inventory_id, product_id,
         with connection.cursor() as cursor:
             cursor.execute("SELECT is_active FROM accounts_user WHERE id=%s FOR SHARE", [user_id])
             user_row = cursor.fetchone()
+            if not user_row or not user_row[0] or lock_active_business(hint.business_id) is None:
+                raise ReceiptRejected("__all__", "This inventory or product is unavailable.")
             cursor.execute(
                 "SELECT id, role, is_active FROM inventory_access_businessmembership "
                 "WHERE user_id=%s AND business_id=%s FOR SHARE",
                 [user_id, hint.business_id],
             )
             membership = cursor.fetchone()
-            if not user_row or not user_row[0] or not membership or membership[1:] != ("manager", True):
+            if not membership or membership[1:] != ("manager", True):
                 raise ReceiptRejected("__all__", "This inventory or product is unavailable.")
             cursor.execute(
                 "SELECT inventory_id, is_active FROM inventory_access_inventoryassignment "

@@ -52,8 +52,8 @@ class EmergencyOperatorTests(TestCase):
         response = login_client.post(login, {"username": self.email, "password": self.replacement, "next": index})
         self.assertRedirects(response, index)
 
-    def test_existing_privileged_manager_is_protected_even_with_inactive_membership(self):
-        manager = get_user_model().objects.create_superuser(email=self.email, password=self.initial)
+    def test_existing_manager_is_protected_even_with_inactive_membership(self):
+        manager = get_user_model().objects.create_user(email=self.email, password=self.initial)
         membership = BusinessMembership.objects.create(
             user=manager, business=Business.objects.create(name="Existing workspace"),
             role=BusinessMembership.Role.MANAGER, is_active=False,
@@ -63,7 +63,7 @@ class EmergencyOperatorTests(TestCase):
                 self.run_command(action, self.replacement, email=self.email.upper())
         manager.refresh_from_db()
         self.assertTrue(manager.check_password(self.initial))
-        self.assertTrue(manager.is_superuser)
+        self.assertFalse(manager.is_superuser)
         self.assertTrue(BusinessMembership.objects.filter(pk=membership.pk, user=manager).exists())
 
     @override_settings(DJANGO_ENV="production")

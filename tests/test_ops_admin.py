@@ -23,8 +23,7 @@ class OpsAdminTests(TestCase):
         cls.inventory = Inventory.objects.create(business=business, name="Ops pharmacy")
         cls.members = []
         for role in (BusinessMembership.Role.MANAGER, BusinessMembership.Role.STAFF):
-            # Exercise the superuser gate with Django staff accounts.
-            user = User.objects.create_user(email=f"{role}@ops.example.test", password=cls.password, is_staff=True)
+            user = User.objects.create_user(email=f"{role}@ops.example.test", password=cls.password)
             membership = BusinessMembership.objects.create(user=user, business=business, role=role)
             InventoryAssignment.objects.create(membership=membership, inventory=cls.inventory)
             cls.members.append(user)
@@ -40,7 +39,10 @@ class OpsAdminTests(TestCase):
         login = reverse("admin:login")
         self.assertEqual(index, "/ops-admin/")
         self.assertRedirects(self.client.get(index), f"{login}?next={index}")
-        for user in self.members:
+        django_staff = get_user_model().objects.create_user(
+            email="django-staff@ops.example.test", password=self.password, is_staff=True,
+        )
+        for user in [*self.members, django_staff]:
             with self.subTest(email=user.email):
                 self.client.force_login(user)
                 self.assertRedirects(self.client.get(index), f"{login}?next={index}")

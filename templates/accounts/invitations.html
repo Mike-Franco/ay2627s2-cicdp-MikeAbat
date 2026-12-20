@@ -45,7 +45,7 @@
           <td class="nowrap"><span class="list-mobile-label" aria-hidden="true">Sent</span>{{ invitation.issued_at|sgdate }}</td>
           <td class="nowrap"><span class="list-mobile-label" aria-hidden="true">Expires</span><time datetime="{{ invitation.expires_at.isoformat }}" title="{{ invitation.expires_at|sgdate }}">{% if status == 'pending' or status == 'expired' %}{{ invitation.expires_at|expires_relative:now }}{% else %}{{ invitation.expires_at|sgdate }}{% endif %}</time></td>
           <td><span class="list-mobile-label" aria-hidden="true">Actions</span>
-            {% if invitation.status == 'pending' %}
+            {% if invitation.status == 'pending' and status != 'revoked' %}
             <div class="row-actions">
               <form method="post" action="{% url 'staff-invitation-change' business_id invitation.pk 'replace' %}">{% csrf_token %}<button class="btn btn-sm" type="submit" aria-label="Resend invitation to {{ invitation.target_email }}">Resend</button></form>
               <form method="post" action="{% url 'staff-invitation-change' business_id invitation.pk 'revoke' %}">{% csrf_token %}<button class="btn-text danger" type="submit" aria-label="Revoke invitation to {{ invitation.target_email }}">Revoke</button></form>

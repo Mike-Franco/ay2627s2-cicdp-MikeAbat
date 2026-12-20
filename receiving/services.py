@@ -13,6 +13,7 @@ from django.db.models.functions import Now
 from django.utils import timezone
 
 from catalogue.models import InventoryProduct, Product
+from inventory_access.tenant_access import lock_active_business
 from inventory_access.models import BusinessMembership, Inventory, InventoryAssignment
 
 from .models import (MAX_RECEIPT_UNITS, DemandAuditEvent, DisposalAuditEvent, ExpiryQuarantineEvent, ReceiptAuditEvent,
@@ -178,7 +179,7 @@ def _lock_authorized_scope(user_id, inventory_id, product_id, *, allowed_roles=N
                 "SELECT is_active FROM accounts_user WHERE id = %s FOR SHARE", [user_id]
             )
             user_state = cursor.fetchone()
-            if not user_state or not user_state[0]:
+            if not user_state or not user_state[0] or lock_active_business(inventory_hint.business_id) is None:
                 raise ReceiptRejected("__all__", "This inventory or product is unavailable.")
             cursor.execute(
                 "SELECT id, role, is_active FROM inventory_access_businessmembership "

@@ -34,8 +34,9 @@ class InventoryManagementTests(TestCase):
         cls.staff_membership = BusinessMembership.objects.create(
             user=cls.staff, business=cls.business, role=BusinessMembership.Role.STAFF,
         )
+        cls.foreign_manager = user_model.objects.create_user(email="foreign-manager@example.test")
         cls.foreign_membership = BusinessMembership.objects.create(
-            user=cls.manager, business=cls.other_business, role=BusinessMembership.Role.MANAGER,
+            user=cls.foreign_manager, business=cls.other_business, role=BusinessMembership.Role.MANAGER,
         )
         InventoryAssignment.objects.create(membership=cls.manager_membership, inventory=cls.inventory)
         InventoryAssignment.objects.create(membership=cls.staff_membership, inventory=cls.inventory)
@@ -119,6 +120,10 @@ class InventoryManagementTests(TestCase):
         ):
             self.assertEqual(self.client.post(reverse(route, args=args), data).status_code, 404)
         self.login(self.manager)
+        self.assertEqual(self.client.get(reverse("inventory-create", args=[self.other_business.pk])).status_code, 404)
+        self.assertEqual(self.client.post(
+            reverse("inventory-rename", args=[self.other_inventory.pk]), {"name": "Blocked"},
+        ).status_code, 404)
 
     def test_deactivated_inventory_rejects_stock_writes_and_urls(self):
         receive_manual(
