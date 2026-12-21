@@ -130,6 +130,45 @@ class PlatformAdminGrant(models.Model):
         ]
 
 
+
+class PlatformStatusEvent(models.Model):
+    """Append-only evidence of one Platform Admin status transition."""
+
+    class Target(models.TextChoices):
+        BUSINESS = "business", "Business"
+        MANAGER = "manager", "Manager"
+
+    class Action(models.TextChoices):
+        SUSPEND = "suspend", "Suspend"
+        REACTIVATE = "reactivate", "Reactivate"
+
+    actor = models.ForeignKey(PlatformAdminGrant, on_delete=models.PROTECT, related_name="status_events")
+    target_kind = models.CharField(max_length=8, choices=Target.choices)
+    target_id = models.PositiveBigIntegerField()
+    action = models.CharField(max_length=10, choices=Action.choices)
+    before_active = models.BooleanField()
+    after_active = models.BooleanField()
+    reason = models.CharField(max_length=500)
+    occurred_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-occurred_at", "-pk")
+        indexes = [models.Index(fields=["target_kind", "target_id", "-occurred_at"], name="platform_status_target_idx")]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(target_kind__in=["business", "manager"], target_id__gt=0),
+                name="platform_status_known_target",
+            ),
+            models.CheckConstraint(
+                condition=~Q(reason__regex=r"^\s*$"), name="platform_status_requires_reason",
+            ),
+            models.CheckConstraint(
+                condition=Q(action="suspend", before_active=True, after_active=False)
+                | Q(action="reactivate", before_active=False, after_active=True),
+                name="platform_status_action_matches_change",
+            ),
+        ]
+
 class LoginFailure(models.Model):
     """Hashed throttle state, not the still-open G-09 security audit policy."""
 

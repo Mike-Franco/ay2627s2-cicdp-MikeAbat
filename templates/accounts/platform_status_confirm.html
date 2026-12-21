@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Manage access · Tory{% endblock %}
+{% block content %}
+<div class="auth-wrap">
+  <section class="auth-card">
+    <h1>{{ action }} {{ target_kind|lower }} access</h1>
+    <p>{{ target_name }}</p>
+    {% if form.non_field_errors %}
+      <div role="alert">{{ form.non_field_errors }}</div>
+    {% endif %}
+    {% if stale %}
+      <a href="{{ request.path }}">Review the current access status</a>
+    {% elif can_change %}
+      <form method="post">
+        {% csrf_token %}
+        {{ form.expected_version }}
+        {% if form.expected_version.errors %}
+          <div role="alert">{{ form.expected_version.errors }}</div>
+        {% endif %}
+        <div class="auth-field">
+          {{ form.reason.as_field_group }}
+        </div>
+        <div class="auth-field">
+          {{ form.confirmed.as_field_group }}
+        </div>
+        <button class="btn btn-primary" type="submit">{{ action }} access</button>
+      </form>
+    {% else %}
+      <p>This action is unavailable for the current access status.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

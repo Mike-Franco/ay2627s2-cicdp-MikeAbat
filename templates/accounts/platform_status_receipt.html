@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Status updated · Tory{% endblock %}
+{% block content %}
+<div class="auth-wrap">
+  <section class="auth-card">
+    <h1>Access status updated</h1>
+    <p>{{ event.get_target_kind_display }} #{{ event.target_id }} is now {% if event.after_active %}active{% else %}suspended{% endif %}.</p>
+    <p>Audit event #{{ event.pk }} was recorded.</p>
+  </section>
+</div>
+{% endblock %}
