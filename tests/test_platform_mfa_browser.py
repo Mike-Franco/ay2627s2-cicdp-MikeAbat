@@ -7,6 +7,8 @@ from django.conf import settings
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
 from django.core.management import call_command
 
+from inventory_access.models import Business
+
 
 @skipUnless(
     settings.PLATFORM_MFA_PROTOTYPE and os.environ.get("TORY_TEST_PLATFORM_BROWSER") == "true",
@@ -23,6 +25,7 @@ class PlatformMFABrowserTests(StaticLiveServerTestCase):
         with patch("accounts.management.commands.platform_admin.ask_operator_password", return_value=password):
             call_command("platform_admin", "enroll", email=email, stdout=output)
         code = output.getvalue().strip()
+        Business.objects.create(name="Browser verification business with a long name")
 
         with sync_playwright() as playwright:
             options = {}
@@ -55,6 +58,20 @@ class PlatformMFABrowserTests(StaticLiveServerTestCase):
                 page.get_by_role("button", name="Continue with security key").click()
                 expect(page.get_by_role("heading", name="Platform Admin access verified")).to_be_visible(timeout=15000)
 
+                dashboard = page.get_by_role("link", name="Open Platform Admin dashboard")
+                dashboard.focus()
+                page.keyboard.press("Enter")
+                expect(page.get_by_role("heading", name="Overview")).to_be_visible()
+                for width in (390, 768, 1280):
+                    page.set_viewport_size({"width": width, "height": 800})
+                    self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), width)
+                page.get_by_role("navigation", name="Platform administration").get_by_role(
+                    "link", name="Businesses", exact=True,
+                ).click()
+                expect(page.get_by_role("link", name="Browser verification business with a long name")).to_be_visible()
+                for theme in ("dark", "light"):
+                    page.locator(f"button[data-set-theme='{theme}']").click()
+                    expect(page.locator("html")).to_have_attribute("data-theme", theme)
                 page.get_by_role("button", name="Sign out").click()
                 expect(page.get_by_role("heading", name="Platform Admin sign-in")).to_be_visible()
             finally:
