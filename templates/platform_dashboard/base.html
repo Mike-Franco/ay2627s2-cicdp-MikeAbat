@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}{% block platform_title %}Overview{% endblock %} · Tory Platform Admin{% endblock %}
+{% block content %}
+<div class="content">
+  <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
+    <div>
+      <p class="muted mb-1">Platform Admin</p>
+      <h1 class="h2 mb-0">{% block platform_heading %}Overview{% endblock %}</h1>
+    </div>
+    {% url "platform-admin-logout" as platform_logout %}
+    {% if platform_logout %}
+      <form method="post" action="{{ platform_logout }}">{% csrf_token %}
+        <button class="btn btn-outline-secondary" type="submit">Sign out</button>
+      </form>
+    {% endif %}
+  </div>
+  <nav class="d-flex flex-wrap gap-2 mb-3" aria-label="Platform administration">
+    <a href="{% url 'platform_dashboard:overview' %}" class="btn {% if current == 'overview' %}btn-primary{% else %}btn-outline-secondary{% endif %}"{% if current == 'overview' %} aria-current="page"{% endif %}>Overview</a>
+    <a href="{% url 'platform_dashboard:businesses' %}" class="btn {% if current == 'businesses' %}btn-primary{% else %}btn-outline-secondary{% endif %}"{% if current == 'businesses' %} aria-current="page"{% endif %}>Businesses</a>
+    <a href="{% url 'platform_dashboard:users' %}" class="btn {% if current == 'users' %}btn-primary{% else %}btn-outline-secondary{% endif %}"{% if current == 'users' %} aria-current="page"{% endif %}>Users</a>
+    <a href="{% url 'platform_dashboard:audit' %}" class="btn {% if current == 'audit' %}btn-primary{% else %}btn-outline-secondary{% endif %}"{% if current == 'audit' %} aria-current="page"{% endif %}>Audit history</a>
+  </nav>
+  {% block platform_content %}{% endblock %}
+</div>
+{% endblock %}

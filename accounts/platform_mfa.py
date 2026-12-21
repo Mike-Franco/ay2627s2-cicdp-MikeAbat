@@ -5,7 +5,6 @@ from functools import wraps
 from uuid import uuid4
 
 from django import forms
-from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.hashers import check_password, make_password
 from django.core.exceptions import ValidationError
@@ -23,13 +22,12 @@ from allauth.mfa.models import Authenticator
 from allauth.mfa.webauthn.internal import auth as webauthn
 
 from .models import PlatformAdminGrant
+from .platform_authorization import VERIFIED, current_platform_admin, platform_requests_allowed, proof_is_fresh
 from .throttle import check_and_authenticate
 
 
 PENDING = "tory_platform_pending"
-VERIFIED = "tory_platform_verified"
 CHALLENGE_SECONDS = 120
-VERIFIED_SECONDS = 300
 GENERIC_ERROR = "The Platform Admin request was unsuccessful. Start again."
 
 
@@ -42,13 +40,7 @@ def local_operator_view(view):
     @never_cache
     @wraps(view)
     def wrapper(request, *args, **kwargs):
-        if (
-            not settings.PLATFORM_MFA_PROTOTYPE
-            or settings.DJANGO_ENV not in {"development", "test"}
-            or request.get_host().partition(":")[0] != "localhost"
-            or request.META.get("REMOTE_ADDR") not in {"127.0.0.1", "::1"}
-            or request.user.is_authenticated
-        ):
+        if not platform_requests_allowed(request):
             raise Http404
         return view(request, *args, **kwargs)
     return wrapper
@@ -164,10 +156,6 @@ def start_enrollment(request):
     return _render(request, "enroll", error=GENERIC_ERROR)
 
 
-def _fresh(timestamp, seconds):
-    return isinstance(timestamp, (int, float)) and 0 <= timezone.now().timestamp() - timestamp < seconds
-
-
 def _complete(grant, mode, data):
     if not isinstance(data, dict):
         raise ValidationError(GENERIC_ERROR)
@@ -193,7 +181,7 @@ def verify(request):
     pending = request.session.pop(PENDING, None)
     authenticator = None
     completed = False
-    if pending and _fresh(pending["at"], CHALLENGE_SECONDS):
+    if pending and proof_is_fresh(pending["at"], CHALLENGE_SECONDS):
         candidate = PlatformAdminGrant.objects.filter(pk=pending["grant"]).first()
         if candidate is not None:
             with transaction.atomic():
@@ -216,7 +204,7 @@ def verify(request):
         return redirect(reverse("platform-admin-login"))
     request.session.cycle_key()
     request.session[VERIFIED] = {
-        "grant": grant.pk, "version": grant.user.access_version, "key": authenticator.pk,
+        "user": grant.user_id, "grant": grant.pk, "version": grant.user.access_version, "key": authenticator.pk,
         "at": timezone.now().timestamp(),
     }
     return redirect(reverse("platform-admin-status"))
@@ -225,14 +213,8 @@ def verify(request):
 @local_operator_view
 @require_GET
 def status(request):
-    proof = request.session.get(VERIFIED)
-    if proof and _fresh(proof["at"], VERIFIED_SECONDS):
-        if Authenticator.objects.filter(
-            pk=proof["key"], type=Authenticator.Type.WEBAUTHN, user__is_active=True,
-            user__access_version=proof["version"], user__platform_admin_grant=proof["grant"],
-            user__platform_admin_grant__revoked_at__isnull=True,
-        ).exists():
-            return _render(request, "verified")
+    if current_platform_admin(request):
+        return _render(request, "verified")
     request.session.pop(VERIFIED, None)
     return redirect(reverse("platform-admin-login"))
 

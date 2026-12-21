@@ -1,0 +1,9 @@
+{% extends "platform_dashboard/base.html" %}
+{% block platform_title %}Users{% endblock %}
+{% block platform_heading %}Users{% endblock %}
+{% block platform_content %}
+<section class="panel" aria-label="User directory">
+  {% include "includes/table_toolbar.html" %}
+  {% include "platform_dashboard/user_table.html" with table_label="Tenant users" page=page show_business=True only %}
+</section>
+{% endblock %}

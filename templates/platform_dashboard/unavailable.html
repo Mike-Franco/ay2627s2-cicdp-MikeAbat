@@ -1,0 +1,10 @@
+{% extends "platform_dashboard/base.html" %}
+{% block platform_title %}Temporarily unavailable{% endblock %}
+{% block platform_heading %}Platform overview unavailable{% endblock %}
+{% block platform_content %}
+<section class="panel p-3" aria-label="Platform health">
+  <p class="mb-2"><span class="status-pill attention">Database unavailable</span></p>
+  <p class="mb-2">Try again in a moment.</p>
+  <a class="btn btn-outline-secondary" href="{% url 'platform_dashboard:overview' %}">Retry</a>
+</section>
+{% endblock %}

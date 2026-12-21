@@ -95,10 +95,19 @@ jobs:
         run: DJANGO_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(60))')" python manage.py check --deploy --fail-level WARNING
       - name: Run PostgreSQL-backed Django tests under coverage
         run: coverage run manage.py test --verbosity 2
-      - name: Test the opt-in Platform Admin WebAuthn prototype
+      - name: Install Chromium for the operator browser test
+        run: |
+          python -m pip install playwright==1.64.1
+          python -m playwright install --with-deps chromium
+      - name: Verify WebAuthn, platform authorization, and audited controls
         env:
           DJANGO_PLATFORM_MFA_PROTOTYPE: "true"
-        run: coverage run --append manage.py test tests.test_platform_mfa --noinput
+          TORY_TEST_PLATFORM_BROWSER: "true"
+        run: >-
+          coverage run --append manage.py test
+          tests.test_platform_mfa tests.test_platform_authorization
+          tests.test_platform_actions tests.test_platform_dashboard
+          tests.test_platform_mfa_browser --noinput
       - name: Enforce coverage threshold (90%)
         run: |
           coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"

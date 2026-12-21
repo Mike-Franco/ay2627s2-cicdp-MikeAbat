@@ -7,6 +7,8 @@
     <section class="auth-card">
       <h1>Platform Admin access verified</h1>
       <p>Your security key verification lasts five minutes.</p>
+      {% url "platform_dashboard:overview" as dashboard_url %}
+      {% if dashboard_url %}<a class="btn btn-primary mb-3" href="{{ dashboard_url }}">Open Platform Admin dashboard</a>{% endif %}
       <form method="post" action="{% url 'platform-admin-logout' %}">
         {% csrf_token %}
         <button class="btn btn-primary" type="submit">Sign out</button>
