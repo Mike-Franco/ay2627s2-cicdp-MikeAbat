@@ -18,6 +18,7 @@
     <a href="{% url 'platform_dashboard:overview' %}" class="btn {% if current == 'overview' %}btn-primary{% else %}btn-outline-secondary{% endif %}"{% if current == 'overview' %} aria-current="page"{% endif %}>Overview</a>
     <a href="{% url 'platform_dashboard:businesses' %}" class="btn {% if current == 'businesses' %}btn-primary{% else %}btn-outline-secondary{% endif %}"{% if current == 'businesses' %} aria-current="page"{% endif %}>Businesses</a>
     <a href="{% url 'platform_dashboard:users' %}" class="btn {% if current == 'users' %}btn-primary{% else %}btn-outline-secondary{% endif %}"{% if current == 'users' %} aria-current="page"{% endif %}>Users</a>
+    <a href="{% url 'platform_dashboard:audit' %}" class="btn {% if current == 'audit' %}btn-primary{% else %}btn-outline-secondary{% endif %}"{% if current == 'audit' %} aria-current="page"{% endif %}>Audit history</a>
   </nav>
   {% block platform_content %}{% endblock %}
 </div>

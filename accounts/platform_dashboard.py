@@ -10,6 +10,7 @@ from django.shortcuts import get_object_or_404, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_safe
 
+from accounts.models import PlatformStatusEvent
 from accounts.platform_authorization import current_platform_admin
 from catalogue.table_lists import TableControls, paginate, search_rows
 from inventory_access.models import Business, BusinessMembership
@@ -129,4 +130,27 @@ def users(request):
         request, page, search_label="Search users", filters=(
             ("role", "Tenant role", ROLE_FILTER), ("status", "Account status", ACTIVE_FILTER),
         ), sort_choices=USER_SORT_CHOICES,
+    ))
+
+
+@_operator_read
+def audit_history(request):
+    sorts = {"date": "occurred_at"}
+    controls = TableControls.from_request(request, sorts, default="-date")
+    events = PlatformStatusEvent.objects.select_related("actor__user")
+    filters = (
+        ("target", "Target", (("", "All targets"), *PlatformStatusEvent.Target.choices)),
+        ("action", "Action", (("", "All actions"), *PlatformStatusEvent.Action.choices)),
+    )
+    target = request.GET.get("target")
+    action = request.GET.get("action")
+    if target in PlatformStatusEvent.Target.values:
+        events = events.filter(target_kind=target)
+    if action in PlatformStatusEvent.Action.values:
+        events = events.filter(action=action)
+    events = search_rows(events, controls.query, "actor__user__email", "reason")
+    page = paginate(request, events.order_by(controls.order(sorts), "-pk"))
+    return _page(request, "audit_history", current="audit", page=page, toolbar=controls.toolbar(
+        request, page, search_label="Search operator or reason", filters=filters,
+        sort_choices=(("-date", "Newest first"), ("date", "Oldest first")),
     ))

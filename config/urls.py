@@ -95,6 +95,7 @@ if settings.PLATFORM_MFA_PROTOTYPE:
         path("platform-admin/", platform_mfa.status, name="platform-admin-status"),
         path("platform-admin/logout/", platform_mfa.sign_out, name="platform-admin-logout"),
         path("platform-admin/dashboard/", include("accounts.platform_dashboard_urls")),
+        path("platform-admin/actions/", include("accounts.platform_action_urls")),
     ]
 
 urlpatterns += [

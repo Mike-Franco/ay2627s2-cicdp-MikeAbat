@@ -1,0 +1,28 @@
+{% extends "platform_dashboard/base.html" %}
+{% load tory_format %}
+{% block platform_title %}Audit history{% endblock %}
+{% block platform_heading %}Audit history{% endblock %}
+{% block platform_content %}
+<section class="panel" aria-label="Platform access audit">
+  {% include "includes/table_toolbar.html" %}
+  {% if page.object_list %}
+    <div class="table-scroll" role="region" aria-label="Platform access audit" tabindex="0">
+      <table class="products-table responsive-list" aria-label="Platform access audit">
+        <thead><tr><th scope="col">Event</th><th scope="col">Action</th><th scope="col">Operator</th><th scope="col">Reason</th><th scope="col">Recorded</th></tr></thead>
+        <tbody>
+          {% for event in page %}
+          <tr>
+            <th scope="row"><a href="{% url 'platform_actions:receipt' event.pk %}">#{{ event.pk }}</a> · {{ event.get_target_kind_display }} #{{ event.target_id }}</th>
+            <td><span class="list-mobile-label" aria-hidden="true">Action</span>{{ event.get_action_display }}</td>
+            <td class="text-break"><span class="list-mobile-label" aria-hidden="true">Operator</span>{{ event.actor.user.email }}</td>
+            <td class="text-break"><span class="list-mobile-label" aria-hidden="true">Reason</span>{{ event.reason }}</td>
+            <td><span class="list-mobile-label" aria-hidden="true">Recorded</span>{{ event.occurred_at|sgdate }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}<p class="insight-empty">No audit events match these filters.</p>{% endif %}
+  {% include "includes/pagination.html" with pagination_label="Audit pages" %}
+</section>
+{% endblock %}

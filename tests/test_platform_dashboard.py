@@ -6,12 +6,16 @@ from django.db import DatabaseError
 from django.test import TestCase, override_settings
 from django.urls import include, path, reverse
 
+from accounts.models import PlatformAdminGrant, PlatformStatusEvent
 from config.urls import urlpatterns as app_urls
 from inventory_access.models import Business, BusinessMembership
 
 urlpatterns = list(app_urls)
 if not settings.PLATFORM_MFA_PROTOTYPE:
-    urlpatterns += [path("platform-admin/dashboard/", include("accounts.platform_dashboard_urls"))]
+    urlpatterns += [
+        path("platform-admin/dashboard/", include("accounts.platform_dashboard_urls")),
+        path("platform-admin/actions/", include("accounts.platform_action_urls")),
+    ]
 
 
 @override_settings(ROOT_URLCONF=__name__)
@@ -75,3 +79,22 @@ class PlatformDashboardTests(TestCase):
         self.assertNotContains(users, "staff@platform.example.test")
         self.assertNotContains(users, "breakglass@platform.example.test")
         self.assertNotContains(users, "+6512345678")
+
+
+    @patch("accounts.platform_dashboard.current_platform_admin", return_value=object())
+    def test_audit_history_can_filter_and_is_read_only(self, _authorization):
+        user = get_user_model().objects.create_user(email="operator@platform.example.test")
+        grant = PlatformAdminGrant.objects.create(user=user)
+        event = PlatformStatusEvent.objects.create(
+            actor=grant, target_kind="business", target_id=self.south.pk, action="suspend",
+            before_active=True, after_active=False, reason="Verified suspension",
+        )
+        PlatformStatusEvent.objects.create(
+            actor=grant, target_kind="manager", target_id=self.manager.pk, action="reactivate",
+            before_active=False, after_active=True, reason="Verified reactivation",
+        )
+        response = self.client.get(self.url("audit"), {"target": "business", "action": "suspend"})
+        self.assertContains(response, event.reason)
+        self.assertContains(response, reverse("platform_actions:receipt", kwargs={"event_id": event.pk}))
+        self.assertNotContains(response, "Verified reactivation")
+        self.assertEqual(self.client.post(self.url("audit")).status_code, 405)

@@ -2,7 +2,7 @@
 {% if page.object_list %}
   <div class="table-scroll" role="region" aria-label="{{ table_label }}" tabindex="0">
     <table class="products-table responsive-list" aria-label="{{ table_label }}">
-      <thead><tr><th scope="col">Account</th>{% if show_business %}<th scope="col">Business</th><th scope="col">Role</th>{% endif %}<th scope="col">Account status</th><th scope="col">Membership</th><th scope="col">Joined</th></tr></thead>
+      <thead><tr><th scope="col">Account</th>{% if show_business %}<th scope="col">Business</th><th scope="col">Role</th>{% endif %}<th scope="col">Account status</th><th scope="col">Membership</th><th scope="col">Joined</th><th scope="col">Access action</th></tr></thead>
       <tbody>
         {% for row in page %}
         <tr>
@@ -17,6 +17,15 @@
           <td><span class="list-mobile-label" aria-hidden="true">Account status</span>{% if row.user__is_active %}<span class="status-pill success">Active</span>{% else %}<span class="status-pill attention">Inactive</span>{% endif %}</td>
           <td><span class="list-mobile-label" aria-hidden="true">Membership</span>{% if row.is_active %}<span class="status-pill success">Active</span>{% else %}<span class="status-pill neutral">Inactive</span>{% endif %}</td>
           <td><span class="list-mobile-label" aria-hidden="true">Joined</span>{{ row.user__date_joined|sgdate }}</td>
+          <td><span class="list-mobile-label" aria-hidden="true">Access action</span>
+            {% if row.role == "manager" and row.is_active %}
+              {% if row.user__is_active %}
+                <a href="{% url 'platform_actions:confirm' 'manager' row.user_id 'suspend' %}">Suspend Manager<span class="visually-hidden"> {{ row.user__email }}</span></a>
+              {% else %}
+                <a href="{% url 'platform_actions:confirm' 'manager' row.user_id 'reactivate' %}">Reactivate Manager<span class="visually-hidden"> {{ row.user__email }}</span></a>
+              {% endif %}
+            {% else %}<span class="muted">Unavailable</span>{% endif %}
+          </td>
         </tr>
         {% endfor %}
       </tbody>

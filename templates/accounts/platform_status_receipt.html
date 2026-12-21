@@ -6,6 +6,8 @@
     <h1>Access status updated</h1>
     <p>{{ event.get_target_kind_display }} #{{ event.target_id }} is now {% if event.after_active %}active{% else %}suspended{% endif %}.</p>
     <p>Audit event #{{ event.pk }} was recorded.</p>
+    {% url 'platform_dashboard:audit' as audit_url %}
+    {% if audit_url %}<a class="btn btn-primary" href="{{ audit_url }}">View audit history</a>{% endif %}
   </section>
 </div>
 {% endblock %}

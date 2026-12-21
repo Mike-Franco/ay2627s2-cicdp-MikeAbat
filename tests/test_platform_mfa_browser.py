@@ -72,6 +72,14 @@ class PlatformMFABrowserTests(StaticLiveServerTestCase):
                 for theme in ("dark", "light"):
                     page.locator(f"button[data-set-theme='{theme}']").click()
                     expect(page.locator("html")).to_have_attribute("data-theme", theme)
+                page.get_by_role("link", name="Browser verification business with a long name").click()
+                page.get_by_role("link", name="Suspend business").click()
+                page.get_by_label("Reason").fill("Approved browser fixture suspension")
+                page.get_by_label("I confirm this access change").check()
+                page.get_by_role("button", name="Suspend access").click()
+                expect(page.get_by_role("heading", name="Access status updated")).to_be_visible()
+                page.get_by_role("link", name="View audit history").click()
+                expect(page.get_by_role("cell", name="Approved browser fixture suspension", exact=True)).to_be_visible()
                 page.get_by_role("button", name="Sign out").click()
                 expect(page.get_by_role("heading", name="Platform Admin sign-in")).to_be_visible()
             finally:

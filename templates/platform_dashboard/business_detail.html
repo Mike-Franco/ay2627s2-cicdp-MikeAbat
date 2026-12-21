@@ -9,6 +9,11 @@
     <div><dt>Created</dt><dd class="mb-0">{{ business.created_at|sgdate }}</dd></div>
     <div><dt>Managers</dt><dd class="mb-0">{{ page.paginator.count }}</dd></div>
   </dl>
+  {% if business.is_active %}
+    <a class="btn btn-outline-danger mt-3" href="{% url 'platform_actions:confirm' 'business' business.id 'suspend' %}">Suspend business</a>
+  {% else %}
+    <a class="btn btn-outline-primary mt-3" href="{% url 'platform_actions:confirm' 'business' business.id 'reactivate' %}">Reactivate business</a>
+  {% endif %}
 </section>
 <section class="panel" aria-labelledby="business-managers">
   <header class="panel-heading"><h2 id="business-managers">Managers</h2></header>
