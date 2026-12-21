@@ -1,7 +1,7 @@
 """Minimal authentication routes."""
 
 from django.conf import settings
-from django.urls import path, re_path
+from django.urls import include, path, re_path
 from django.views.static import serve as serve_static
 
 from accounts import public_views, views
@@ -94,6 +94,7 @@ if settings.PLATFORM_MFA_PROTOTYPE:
         path("platform-admin/verify/", platform_mfa.verify, name="platform-admin-verify"),
         path("platform-admin/", platform_mfa.status, name="platform-admin-status"),
         path("platform-admin/logout/", platform_mfa.sign_out, name="platform-admin-logout"),
+        path("platform-admin/dashboard/", include("accounts.platform_dashboard_urls")),
     ]
 
 urlpatterns += [

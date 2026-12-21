@@ -1,0 +1,17 @@
+{% extends "platform_dashboard/base.html" %}
+{% load tory_format %}
+{% block platform_title %}{{ business.name }}{% endblock %}
+{% block platform_heading %}<span class="text-break">{{ business.name }}</span>{% endblock %}
+{% block platform_content %}
+<section class="panel p-3 mb-3" aria-label="Business details">
+  <dl class="d-flex flex-wrap gap-4 mb-0">
+    <div><dt>Status</dt><dd class="mb-0">{% include "platform_dashboard/business_status.html" %}</dd></div>
+    <div><dt>Created</dt><dd class="mb-0">{{ business.created_at|sgdate }}</dd></div>
+    <div><dt>Managers</dt><dd class="mb-0">{{ page.paginator.count }}</dd></div>
+  </dl>
+</section>
+<section class="panel" aria-labelledby="business-managers">
+  <header class="panel-heading"><h2 id="business-managers">Managers</h2></header>
+  {% include "platform_dashboard/user_table.html" with table_label="Managers" page=page only %}
+</section>
+{% endblock %}

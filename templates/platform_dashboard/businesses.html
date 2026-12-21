@@ -1,0 +1,27 @@
+{% extends "platform_dashboard/base.html" %}
+{% load tory_format %}
+{% block platform_title %}Businesses{% endblock %}
+{% block platform_heading %}Businesses{% endblock %}
+{% block platform_content %}
+<section class="panel" aria-label="Business directory">
+  {% include "includes/table_toolbar.html" %}
+  {% if rows %}
+    <div class="table-scroll" role="region" aria-label="Business directory" tabindex="0">
+      <table class="products-table responsive-list" aria-label="Business directory">
+        <thead><tr><th scope="col">Business</th><th scope="col">Status</th><th scope="col">Managers</th><th scope="col">Created</th></tr></thead>
+        <tbody>
+          {% for business in rows %}
+          <tr>
+            <th scope="row" class="text-break"><a href="{% url 'platform_dashboard:business-detail' business.id %}">{{ business.name }}</a></th>
+            <td><span class="list-mobile-label" aria-hidden="true">Status</span>{% include "platform_dashboard/business_status.html" %}</td>
+            <td><span class="list-mobile-label" aria-hidden="true">Managers</span>{{ business.manager_count }}</td>
+            <td><span class="list-mobile-label" aria-hidden="true">Created</span>{{ business.created_at|sgdate }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}<p class="insight-empty">No businesses match these filters.</p>{% endif %}
+  {% include "includes/pagination.html" with pagination_label="Business pages" %}
+</section>
+{% endblock %}
