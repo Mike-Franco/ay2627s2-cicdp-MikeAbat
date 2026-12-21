@@ -65,6 +65,8 @@ def current_platform_admin(request, *, for_update=False):
             pk=proof["key"], user=user, type=authenticator.Type.WEBAUTHN,
         ).exists():
             return None
+        if not proof_is_fresh(proof.get("at"), VERIFIED_SECONDS):
+            return None
         grant.user = user
         return grant
 

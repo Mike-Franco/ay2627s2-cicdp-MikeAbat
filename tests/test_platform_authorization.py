@@ -1,4 +1,6 @@
+from datetime import timedelta
 from unittest import skipUnless
+from unittest.mock import patch
 
 from django.conf import settings
 from django.contrib.auth import SESSION_KEY, get_user_model
@@ -39,6 +41,15 @@ class PlatformAuthorizationTests(TransactionTestCase):
             current_platform_admin(self.request, for_update=True)
         with transaction.atomic():
             self.assertEqual(current_platform_admin(self.request, for_update=True), self.grant)
+
+    def test_locked_write_denies_proof_that_expires_while_waiting_for_locks(self):
+        before_wait = timezone.now()
+        self.request.session[VERIFIED]["at"] = before_wait.timestamp()
+        after_wait = before_wait + timedelta(seconds=VERIFIED_SECONDS)
+
+        with patch("accounts.platform_authorization.timezone.now", side_effect=(before_wait, after_wait)):
+            with transaction.atomic():
+                self.assertIsNone(current_platform_admin(self.request, for_update=True))
 
     def test_invalid_proofs_are_denied(self):
         invalid = (
